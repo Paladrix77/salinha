@@ -6,6 +6,8 @@ compatibility_date = "2025-06-01"
 [assets]
 directory = "./public"
 binding = "ASSETS"
+# o Worker vê todo pedido primeiro (pra checar a senha, quando houver uma)
+run_worker_first = true
 
 # Cada "servidor" da Salinha é um Durable Object (guarda chat e conecta as pessoas)
 [[durable_objects.bindings]]

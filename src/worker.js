@@ -7,6 +7,11 @@ const HISTORICO_POR_CANAL = 100;
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Senha de acesso: só vale se o segredo SENHA estiver configurado na Cloudflare
+    if (env.SENHA) {
+      const bloqueio = await checarSenha(request, env, url);
+      if (bloqueio) return bloqueio;
+    }
     if (url.pathname === "/ws") {
       if (request.headers.get("Upgrade") !== "websocket") {
         return new Response("Esperado WebSocket", { status: 426 });
@@ -18,6 +23,69 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+
+// ---------- Senha de acesso ----------
+const COOKIE = "salinha_acesso";
+const LIVRES = ["/manifest.webmanifest", "/favicon.ico"];
+
+async function assinatura(senha) {
+  const chave = await crypto.subtle.importKey("raw", new TextEncoder().encode(senha), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", chave, new TextEncoder().encode("salinha-acesso-v1"));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function iguais(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+function lerCookie(request, nome) {
+  const m = (request.headers.get("cookie") || "").match(new RegExp("(?:^|;\\s*)" + nome + "=([^;]+)"));
+  return m ? m[1] : "";
+}
+
+// Devolve uma resposta quando o pedido precisa ser barrado (ou é o próprio login); null se pode passar.
+async function checarSenha(request, env, url) {
+  const valido = await assinatura(env.SENHA);
+  const seguro = url.protocol === "https:" ? "; Secure" : "";
+  if (url.pathname === "/sair") {
+    return new Response(null, { status: 302, headers: { location: "/entrar", "set-cookie": `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${seguro}` } });
+  }
+  if (url.pathname === "/entrar") {
+    if (request.method === "POST") {
+      const form = await request.formData().catch(() => null);
+      const senha = String(form?.get("senha") || "");
+      if (senha && iguais(await assinatura(senha), valido)) {
+        return new Response(null, { status: 303, headers: {
+          location: "/", "set-cookie": `${COOKIE}=${valido}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax${seguro}` } });
+      }
+      await new Promise((r) => setTimeout(r, 1200)); // atrasa quem tenta adivinhar
+      return paginaSenha(true);
+    }
+    return paginaSenha(false);
+  }
+  if (iguais(lerCookie(request, COOKIE), valido)) return null;
+  if (LIVRES.includes(url.pathname) || url.pathname.startsWith("/icones/")) return null;
+  if (url.pathname === "/ws" || request.method !== "GET" || !(request.headers.get("accept") || "").includes("text/html")) {
+    return new Response("Precisa da senha", { status: 401 });
+  }
+  return new Response(null, { status: 302, headers: { location: "/entrar" } });
+}
+
+function paginaSenha(errou) {
+  const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Salinha</title><link rel="icon" type="image/png" href="/icones/favicon.png"><meta name="theme-color" content="#16171b"><meta name="robots" content="noindex">
+<style>*{box-sizing:border-box}html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#e6e6eb}
+body{display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 30% 20%,#2c2f6b,#16171b 60%)}
+form{background:#26282e;padding:28px;border-radius:16px;width:min(360px,92vw);display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 60px #0008}
+h1{margin:0;font-size:24px}p{margin:0;color:#9a9ca8}input{font:inherit;background:#16171b;border:1px solid #30333b;color:#e6e6eb;padding:11px 12px;border-radius:8px;outline:none}
+input:focus{border-color:#5865f2}button{font:inherit;background:#5865f2;color:#fff;border:none;padding:10px 14px;border-radius:8px;font-weight:600;cursor:pointer}
+.erro{color:#ff7b7d;font-size:14px}</style></head><body>
+<form method="POST" action="/entrar"><h1>🔒 Salinha</h1><p>Digite a senha pra entrar.</p>
+${errou ? '<div class="erro">Senha errada. Tenta de novo.</div>' : ""}
+<input type="password" name="senha" placeholder="Senha" autocomplete="current-password" required autofocus>
+<button type="submit">Entrar</button></form></body></html>`;
+  return new Response(html, { status: errou ? 401 : 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+}
 
 // Um "servidor" da Salinha: guarda o chat e repassa mensagens/sinais entre as pessoas.
 // Voz e vídeo NÃO passam por aqui: vão direto de navegador pra navegador (WebRTC).
