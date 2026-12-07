@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desarme a bomba</title>
+<style>
+  :root { --bg:#1a1b20; --bg2:#24262d; --bg3:#30333b; --txt:#e6e6eb; --sub:#9a9ca8; --verm:#ed4245; --verde:#3ba55d; --azul:#5865f2; --amar:#f5c400; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--txt); min-height:100vh; }
+  button { font:inherit; cursor:pointer; }
+  .esc { display:none !important; }
+  .btn { background:var(--azul); color:#fff; border:none; padding:10px 16px; border-radius:10px; font-weight:700; }
+  .btn.sec { background:var(--bg3); } .btn.verm { background:var(--verm); } .btn:disabled { opacity:.45; cursor:default; }
+  .centro { max-width:620px; margin:0 auto; padding:20px 16px; }
+  h1 { margin:0 0 6px; font-size:26px; } h2 { margin:22px 0 8px; font-size:18px; }
+  .sub { color:var(--sub); }
+
+  /* Lobby */
+  .papeis { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:18px 0; }
+  .papel { background:var(--bg2); border:2px solid var(--bg3); border-radius:14px; padding:16px; text-align:center; }
+  .papel.meu { border-color:var(--azul); }
+  .papel .ico { font-size:40px; } .papel b { display:block; margin:6px 0 2px; }
+  .papel .quem { color:var(--sub); font-size:13px; min-height:18px; margin-bottom:10px; }
+  .linha { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  select { font:inherit; background:var(--bg2); color:var(--txt); border:1px solid var(--bg3); border-radius:8px; padding:8px; }
+
+  /* Painel da bomba */
+  .topo { display:flex; align-items:center; gap:12px; flex-wrap:wrap; justify-content:space-between; background:#101114; border-radius:14px; padding:12px 14px; margin-bottom:12px; }
+  .relogio { font-family:"Courier New",monospace; font-size:38px; font-weight:900; color:#ff3b3b; background:#000; padding:2px 12px; border-radius:8px; letter-spacing:2px; text-shadow:0 0 10px #ff000088; }
+  .erros { font-size:22px; letter-spacing:4px; color:#555; } .erros .x { color:var(--verm); }
+  .serial { background:#e8e8e8; color:#111; font-family:"Courier New",monospace; font-weight:900; padding:4px 10px; border-radius:6px; font-size:18px; letter-spacing:2px; }
+  .serial small { display:block; font-size:9px; letter-spacing:0; font-family:system-ui; font-weight:700; color:#555; }
+  .pilhas { display:flex; gap:4px; align-items:center; font-size:12px; color:var(--sub); }
+  .pilha { width:14px; height:26px; border-radius:3px; background:linear-gradient(#c9a227, #8a6d10); position:relative; }
+  .pilha::before { content:""; position:absolute; top:-3px; left:4px; width:6px; height:3px; background:#bbb; border-radius:1px; }
+  .modulos { display:grid; grid-template-columns:repeat(auto-fill, minmax(270px, 1fr)); gap:12px; }
+  .modulo { background:#3a3d44; border:3px solid #24262b; border-radius:14px; padding:14px; position:relative; min-height:220px; box-shadow:inset 0 0 0 2px #4a4d55; }
+  .modulo .nome { font-size:11px; color:#c9cbd2; text-transform:uppercase; font-weight:800; letter-spacing:.06em; margin-bottom:10px; }
+  .led { position:absolute; top:12px; right:12px; width:16px; height:16px; border-radius:50%; background:#5a1515; box-shadow:inset 0 0 4px #000; }
+  .modulo.ok .led { background:#2fe06b; box-shadow:0 0 10px #2fe06b; }
+  .modulo.ok { opacity:.75; }
+  .modulo.ok * { pointer-events:none; }
+
+  /* Fios */
+  .fios { display:flex; flex-direction:column; gap:10px; margin-top:6px; }
+  .fio { display:flex; align-items:center; gap:8px; background:none; border:none; padding:0; }
+  .fio .num { width:16px; color:#9a9ca8; font-size:12px; font-weight:800; }
+  .fio .cabo { flex:1; height:14px; border-radius:7px; box-shadow:0 2px 0 #0006, inset 0 2px 0 #fff4; }
+  .fio.cortado .cabo { background-image:linear-gradient(90deg, transparent 46%, #3a3d44 46%, #3a3d44 54%, transparent 54%) !important; opacity:.6; }
+
+  /* Botão */
+  .botao-area { display:flex; align-items:center; justify-content:center; gap:16px; margin-top:8px; }
+  .botao { width:130px; height:130px; border-radius:50%; border:6px solid #222; font-weight:900; font-size:20px; box-shadow:0 6px 0 #000a, inset 0 -6px 0 #0004; touch-action:none; user-select:none; -webkit-user-select:none; }
+  .botao:active { transform:translateY(3px); box-shadow:0 3px 0 #000a; }
+  .faixa { width:22px; height:130px; border-radius:6px; background:#222; border:3px solid #111; transition:background .15s; }
+
+  /* Símbolos */
+  .simbolos { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:4px; }
+  .simbolo { height:78px; background:#e9e4d4; color:#222; border:none; border-radius:10px; font-size:38px; box-shadow:0 4px 0 #0008; position:relative; }
+  .simbolo.feito { background:#b9e7c3; }
+  .simbolo.feito::after { content:"✓"; position:absolute; top:4px; right:8px; font-size:14px; color:#1d7a3a; }
+
+  /* Código */
+  .visor { background:#000; color:#54ff8a; font-family:"Courier New",monospace; font-size:26px; font-weight:900; text-align:center; padding:6px; border-radius:8px; letter-spacing:4px; }
+  .digitado { background:#111; color:#eee; font-family:"Courier New",monospace; font-size:22px; text-align:center; padding:4px; margin:8px 0; border-radius:6px; min-height:36px; letter-spacing:6px; }
+  .teclado { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+  .tecla { height:38px; border:none; border-radius:6px; background:#d8d8d8; color:#111; font-weight:800; font-size:16px; box-shadow:0 3px 0 #0008; }
+  .tecla.ok { background:var(--verde); color:#fff; } .tecla.apaga { background:#c9a227; }
+
+  /* Fim */
+  .fim { text-align:center; padding:40px 16px; }
+  .fim .grande { font-size:80px; }
+  .tremer { animation:tremer .4s linear 3; }
+  @keyframes tremer { 0%,100%{transform:translate(0)} 25%{transform:translate(-8px,4px)} 50%{transform:translate(8px,-4px)} 75%{transform:translate(-5px,-3px)} }
+  .flash { position:fixed; inset:0; background:#fff; pointer-events:none; animation:flash .6s ease-out forwards; z-index:9; }
+  @keyframes flash { from{opacity:1} to{opacity:0} }
+  .erro-flash { animation:errof .35s; } @keyframes errof { 0%{background:#7a1c1c} 100%{background:#3a3d44} }
+
+  /* Manual */
+  .manual { max-width:760px; margin:0 auto; padding:16px; }
+  .pagina { background:#f3eedf; color:#222; border-radius:10px; padding:18px 20px; margin-bottom:14px; box-shadow:0 6px 20px #0006; }
+  .pagina h2 { margin:0 0 4px; color:#111; font-size:20px; border-bottom:2px solid #222; padding-bottom:4px; }
+  .pagina h3 { margin:14px 0 4px; font-size:15px; }
+  .pagina ol { margin:4px 0; padding-left:22px; } .pagina li { margin:3px 0; }
+  .pagina .dica { font-size:13px; color:#555; font-style:italic; }
+  .pagina table { border-collapse:collapse; margin-top:6px; }
+  .pagina td, .pagina th { border:1px solid #888; padding:4px 8px; text-align:center; }
+  .colunas { display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; }
+  .coluna { border:2px solid #222; border-radius:6px; padding:4px 8px; text-align:center; }
+  .coluna b { display:block; border-bottom:1px solid #222; margin-bottom:2px; }
+  .coluna span { display:block; font-size:24px; line-height:1.3; }
+  .status-manual { position:sticky; top:0; z-index:2; display:flex; justify-content:space-between; align-items:center; background:#101114; padding:10px 14px; border-radius:12px; margin-bottom:12px; gap:10px; flex-wrap:wrap; }
+  .status-manual .relogio { font-size:26px; }
+
+  @media (max-width: 520px) { .papeis { grid-template-columns:1fr; } .relogio { font-size:30px; } .modulos { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div id="raiz"></div>
+
+<script src="/jogos/salinha-sdk.js"></script>
+<script>
+// ======================= REGRAS (as mesmas do manual) =======================
+const CORES = { vermelho: "#e23b3b", azul: "#3b6fe2", amarelo: "#f2c418", branco: "#f2f2f2", preto: "#1c1c1c", verde: "#2fa84f" };
+const NOMES_COR = Object.keys(CORES);
+const COLUNAS = {
+  A: ["★", "☾", "♣", "⚓", "✿", "Ω"],
+  B: ["♫", "★", "☂", "¥", "♣", "✈"],
+  C: ["⌘", "☂", "Ψ", "★", "§", "☀"],
+  D: ["λ", "♦", "✈", "⌘", "☾", "¶"],
+  E: ["€", "Ψ", "¶", "♫", "⚓", "♦"],
+};
+const CODIGOS = { PATO: "4071", BOLA: "2958", SAPO: "6314", GATO: "8820", RATO: "1597", VELA: "3046", FOGO: "7713", NEVE: "5182", MALA: "9264", TREM: "0435", LUVA: "6649", PIPA: "2307" };
+const TEXTOS_BOTAO = ["APERTA", "SEGURA", "NÃO", "JÁ"];
+const CORES_BOTAO = ["vermelho", "azul", "amarelo", "branco"];
+const FAIXAS = { azul: 6, amarelo: 9, verde: 3, branco: 10 };
+
+const ultimoDigito = (b) => +b.serial[b.serial.length - 1];
+const temVogal = (b) => /[AEIOU]/.test(b.serial);
+
+function respostaFios(f, b) { // devolve o índice (0..n-1) do fio a cortar
+  const n = f.length, conta = (c) => f.filter((x) => x === c).length;
+  const ultimoIdx = (c) => f.lastIndexOf(c), primeiroIdx = (c) => f.indexOf(c);
+  if (n === 3) {
+    if (conta("verde")) return ultimoIdx("verde");
+    if (b.pilhas >= 2) return 0;
+    return 1;
+  }
+  if (n === 4) {
+    if (b.serial.includes("S")) return 3;
+    if (conta("branco") === 2) return primeiroIdx("branco");
+    if (f[0] === f[3]) return 2;
+    return 1;
+  }
+  if (n === 5) {
+    if (!conta("azul")) return 4;
+    if (ultimoDigito(b) % 2 === 0) return ultimoIdx("azul");
+    if (conta("vermelho") > conta("amarelo")) return primeiroIdx("vermelho");
+    return 3;
+  }
+  // 6 fios
+  if (conta("preto") === 1) { const p = primeiroIdx("preto"); return p === 5 ? 0 : p + 1; }
+  if (b.pilhas === 0) return 5;
+  if (new Set(f.slice(0, 3)).size === 3) return 2;
+  return 4;
+}
+function respostaBotao(m, b) { // "soltar" (aperta e solta) ou "segurar"
+  if (m.texto === "NÃO") return "segurar";
+  if (m.cor === "amarelo" && b.pilhas >= 2) return "soltar";
+  if (m.texto === "JÁ") return "soltar";
+  if (m.cor === "branco") return "segurar";
+  if (ultimoDigito(b) % 2 === 1) return "soltar";
+  return "segurar";
+}
+function somaSegundos(seg) { const s = Math.floor(seg) % 60; return Math.floor(s / 10) + (s % 10); }
+function respostaSimbolos(m) { return [...m.simbolos].sort((a, c) => COLUNAS[m.coluna].indexOf(a) - COLUNAS[m.coluna].indexOf(c)); }
+function respostaCodigo(m, b) { const c = CODIGOS[m.palavra]; return temVogal(b) ? [...c].reverse().join("") : c; }
+
+// ======================= GERAÇÃO DA BOMBA =======================
+const sortear = (lista) => lista[Math.floor(Math.random() * lista.length)];
+const embaralhar = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function gerarSerial() {
+  const L = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", D = "0123456789";
+  let s = ""; for (let i = 0; i < 5; i++) s += Math.random() < 0.5 ? sortear(L) : sortear(D);
+  return s + sortear(D);
+}
+function gerarSimbolos() {
+  while (true) {
+    const coluna = sortear(Object.keys(COLUNAS));
+    const simbolos = embaralhar(COLUNAS[coluna]).slice(0, 4);
+    const outras = Object.keys(COLUNAS).filter((k) => k !== coluna && simbolos.every((s) => COLUNAS[k].includes(s)));
+    if (!outras.length) return { tipo: "simbolos", coluna, simbolos: embaralhar(simbolos), feitos: [] };
+  }
+}
+const DIFICULDADES = { facil: { nome: "Fácil", modulos: 2, tempo: 300 }, normal: { nome: "Normal", modulos: 3, tempo: 240 }, dificil: { nome: "Difícil", modulos: 4, tempo: 180 } };
+function gerarBomba(dif) {
+  const b = { serial: gerarSerial(), pilhas: Math.floor(Math.random() * 4) };
+  const tipos = embaralhar(["fios", "botao", "simbolos", "codigo"]).slice(0, DIFICULDADES[dif].modulos);
+  b.modulos = tipos.map((t) => {
+    if (t === "fios") { const n = 3 + Math.floor(Math.random() * 4); return { tipo: "fios", fios: Array.from({ length: n }, () => sortear(NOMES_COR)), cortados: [] }; }
+    if (t === "botao") return { tipo: "botao", cor: sortear(CORES_BOTAO), texto: sortear(TEXTOS_BOTAO) };
+    if (t === "simbolos") return gerarSimbolos();
+    return { tipo: "codigo", palavra: sortear(Object.keys(CODIGOS)) };
+  });
+  b.modulos.forEach((m) => (m.ok = false));
+  return b;
+}
+
+// ======================= ESTADO SINCRONIZADO =======================
+// Quem desarma é o "dono" do relógio e das regras; o manual só acompanha.
+let estado = { v: 0, fase: "lobby", bomba: null, manual: null, nomeBomba: "", nomeManual: "", dif: "normal", b: null, erros: 0, restante: 0, resultado: "" };
+const eu = () => Salinha.eu || { id: "?", nome: "?" };
+const souBomba = () => estado.bomba === eu().id;
+const souManual = () => estado.manual === eu().id;
+function publicar() { estado.v++; Salinha.enviar({ estado }); desenhar(); }
+
+Salinha.aoReceber((dados) => {
+  if (dados.pedirEstado) { if (estado.v > 0) Salinha.enviar({ estado }); return; }
+  if (dados.estado && dados.estado.v > estado.v) {
+    const antes = estado; estado = dados.estado;
+    if (antes.erros < estado.erros && souManual()) { bip(180, 0.25, "square"); }
+    if (antes.fase !== estado.fase && estado.fase === "explodiu") explosao();
+    if (antes.fase !== estado.fase && estado.fase === "desarmou") vitoria();
+    desenhar();
+  }
+});
+Salinha.aoMudarUsuarios((lista) => {
+  // se alguém com papel saiu da sala, libera o papel
+  let mudou = false;
+  if (estado.bomba && !lista.some((u) => u.id === estado.bomba)) { estado.bomba = null; estado.nomeBomba = ""; mudou = true; }
+  if (estado.manual && !lista.some((u) => u.id === estado.manual)) { estado.manual = null; estado.nomeManual = ""; mudou = true; }
+  if (mudou && estado.fase === "jogando" && !estado.bomba) estado.fase = "lobby";
+  if (mudou) desenhar();
+});
+Salinha.aoFicarPronto(() => { Salinha.enviar({ pedirEstado: true }); desenhar(); });
+
+function escolherPapel(p) {
+  if (estado.fase === "jogando") return;
+  const id = eu().id, nome = eu().nome;
+  if (p === "bomba") { if (estado.manual === id) { estado.manual = null; estado.nomeManual = ""; } estado.bomba = estado.bomba === id ? null : id; estado.nomeBomba = estado.bomba ? nome : ""; }
+  else { if (estado.bomba === id) { estado.bomba = null; estado.nomeBomba = ""; } estado.manual = estado.manual === id ? null : id; estado.nomeManual = estado.manual ? nome : ""; }
+  publicar();
+}
+function comecar() {
+  if (!souBomba()) return;
+  estado.b = gerarBomba(estado.dif); estado.erros = 0; estado.restante = DIFICULDADES[estado.dif].tempo; estado.resultado = ""; estado.fase = "jogando";
+  ultimoTick = performance.now(); ultimoEnvio = 0;
+  publicar();
+}
+function voltarLobby() { estado.fase = "lobby"; estado.b = null; publicar(); }
+
+// ======================= RELÓGIO (só quem desarma roda) =======================
+let ultimoTick = performance.now(), ultimoEnvio = 0, ultimoSegundo = -1;
+setInterval(() => {
+  const agora = performance.now(), dt = (agora - ultimoTick) / 1000; ultimoTick = agora;
+  if (estado.fase !== "jogando") return;
+  if (souBomba()) {
+    estado.restante = Math.max(0, estado.restante - dt * (1 + 0.25 * estado.erros)); // cada erro acelera o relógio
+    if (estado.restante <= 0) return terminar("explodiu", "O tempo acabou!");
+    if (agora - ultimoEnvio > 1000) { ultimoEnvio = agora; estado.v++; Salinha.enviar({ estado }); }
+  } else {
+    estado.restante = Math.max(0, estado.restante - dt * (1 + 0.25 * estado.erros)); // previsão local entre atualizações
+  }
+  const seg = Math.ceil(estado.restante);
+  if (seg !== ultimoSegundo) { ultimoSegundo = seg; if (souBomba() || souManual()) bip(seg <= 10 ? 1200 : 880, 0.05); }
+  document.querySelectorAll(".relogio").forEach((el) => (el.textContent = fmt(estado.restante)));
+}, 100);
+const fmt = (s) => { s = Math.max(0, Math.ceil(s)); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+
+function errou(el) {
+  estado.erros++;
+  bip(160, 0.3, "square");
+  el?.classList.remove("erro-flash"); void el?.offsetWidth; el?.classList.add("erro-flash");
+  if (estado.erros >= 3) return terminar("explodiu", "3 erros!");
+  publicar();
+}
+function acertouModulo(i) {
+  estado.b.modulos[i].ok = true;
+  bip(1320, 0.12); setTimeout(() => bip(1760, 0.12), 110);
+  if (estado.b.modulos.every((m) => m.ok)) return terminar("desarmou", `Sobrou ${fmt(estado.restante)}`);
+  publicar();
+}
+function terminar(fase, motivo) {
+  estado.fase = fase; estado.resultado = motivo;
+  if (fase === "explodiu") explosao(); else vitoria();
+  publicar();
+}
+
+// ======================= SONS =======================
+let ctx;
+function bip(freq, dur, tipo = "sine") {
+  try {
+    ctx ||= new AudioContext(); if (ctx.state === "suspended") ctx.resume();
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+    o.type = tipo; o.frequency.value = freq; g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(ctx.destination); o.start(); o.stop(t + dur);
+  } catch {}
+}
+function explosao() {
+  try {
+    ctx ||= new AudioContext(); const t = ctx.currentTime, n = ctx.sampleRate * 1.6, buf = ctx.createBuffer(1, n, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2.5);
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = buf; f.type = "lowpass"; f.frequency.value = 700; g.gain.value = 0.9;
+    s.connect(f).connect(g).connect(ctx.destination); s.start(t);
+  } catch {}
+  document.body.classList.remove("tremer"); void document.body.offsetWidth; document.body.classList.add("tremer");
+  const fl = document.createElement("div"); fl.className = "flash"; document.body.appendChild(fl); setTimeout(() => fl.remove(), 700);
+}
+function vitoria() { [880, 1108, 1318, 1760].forEach((f, i) => setTimeout(() => bip(f, 0.18), i * 130)); }
+
+// ======================= TELAS =======================
+const raiz = document.getElementById("raiz");
+const h = (tag, props = {}, ...filhos) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) { if (k.startsWith("on")) el[k] = v; else if (k === "style") el.style.cssText = v; else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v); }
+  for (const f of filhos.flat()) if (f != null && f !== false) el.append(f.nodeType ? f : document.createTextNode(f));
+  return el;
+};
+
+function desenhar() {
+  if (!Salinha.eu) { raiz.replaceChildren(h("div", { class: "centro" }, "Conectando…")); return; }
+  if (estado.fase === "lobby" || (!souBomba() && !souManual())) return telaLobby();
+  if (estado.fase === "jogando") return souBomba() ? telaBomba() : telaManual();
+  raiz.dataset.tela = "";
+  return telaFim();
+}
+
+function telaLobby() {
+  raiz.dataset.tela = "lobby";
+  const jogando = estado.fase !== "lobby";
+  const papel = (id, ico, titulo, desc, dono, nome) => h("div", { class: "papel" + (dono === eu().id ? " meu" : "") },
+    h("div", { class: "ico" }, ico), h("b", {}, titulo), h("div", { class: "sub", style: "font-size:13px" }, desc),
+    h("div", { class: "quem" }, nome ? (dono === eu().id ? "Você" : nome) : "vago"),
+    h("button", { class: "btn" + (dono === eu().id ? " sec" : ""), disabled: jogando || (dono && dono !== eu().id), onclick: () => escolherPapel(id) }, dono === eu().id ? "Sair do papel" : "Escolher"));
+  raiz.replaceChildren(h("div", { class: "centro" },
+    h("h1", {}, "💣 Desarme a bomba"),
+    h("p", { class: "sub" }, "Um vê a bomba, o outro tem o manual. Ninguém consegue sozinho: conversem pela call! 3 erros ou o tempo acabar, BUM."),
+    jogando ? h("p", {}, `🔴 Partida rolando: ${estado.nomeBomba} desarmando, ${estado.nomeManual || "sem manual"} no manual.`) : null,
+    h("div", { class: "papeis" },
+      papel("bomba", "💣", "Vou desarmar", "Vê a bomba, não vê as regras", estado.bomba, estado.nomeBomba),
+      papel("manual", "📖", "Vou ler o manual", "Vê as regras, não vê a bomba", estado.manual, estado.nomeManual)),
+    h("div", { class: "linha" },
+      h("label", { class: "sub" }, "Dificuldade "),
+      (() => { const s = h("select", { disabled: !souBomba() || jogando, onchange: (e) => { estado.dif = e.target.value; publicar(); } },
+        ...Object.entries(DIFICULDADES).map(([k, d]) => h("option", { value: k }, `${d.nome} — ${d.modulos} módulos, ${fmt(d.tempo)}`))); s.value = estado.dif; return s; })(),
+      h("button", { class: "btn verm", disabled: !souBomba() || jogando, onclick: comecar }, "💣 Começar"),
+    ),
+    h("p", { class: "sub", style: "font-size:13px;margin-top:10px" },
+      !estado.bomba ? "Alguém precisa escolher 'Vou desarmar'." : !souBomba() ? `Quem começa a partida é quem desarma (${estado.nomeBomba}).` : !estado.manual ? "Dá pra começar sozinho pra treinar, mas a graça é com alguém no manual." : "Tudo pronto. Boa sorte!"),
+  ));
+}
+
+function topoBomba() {
+  const b = estado.b;
+  return h("div", { class: "topo" },
+    h("div", { class: "relogio" }, fmt(estado.restante)),
+    h("div", { class: "erros", title: "Erros" }, ...[0, 1, 2].map((i) => h("span", { class: i < estado.erros ? "x" : "" }, "✖"))),
+    h("div", { class: "serial" }, h("small", {}, "Nº DE SÉRIE"), b.serial),
+    h("div", { class: "pilhas" }, ...Array.from({ length: b.pilhas }, () => h("div", { class: "pilha" })), b.pilhas ? "" : "sem pilhas"),
+  );
+}
+
+function telaBomba() {
+  const b = estado.b; raiz.dataset.tela = "bomba";
+  raiz.replaceChildren(h("div", { class: "centro", style: "max-width:900px" }, topoBomba(),
+    h("div", { class: "modulos" }, ...b.modulos.map((m, i) => moduloEl(m, i))),
+    h("p", { class: "sub", style: "font-size:12px;text-align:center;margin-top:12px" }, "Cada erro acelera o relógio. Descreva tudo pro manual: cores, textos, símbolos, número de série e pilhas.")));
+}
+
+function moduloEl(m, i) {
+  const caixa = h("div", { class: "modulo" + (m.ok ? " ok" : "") }, h("div", { class: "led" }));
+  const b = estado.b;
+  if (m.tipo === "fios") {
+    caixa.append(h("div", { class: "nome" }, "Fios"));
+    const lista = h("div", { class: "fios" });
+    m.fios.forEach((cor, k) => {
+      const cortado = m.cortados.includes(k);
+      lista.append(h("button", { class: "fio" + (cortado ? " cortado" : ""), title: "Cortar", onclick: () => {
+        if (m.ok || cortado) return;
+        m.cortados.push(k); bip(500, 0.05, "triangle");
+        if (k === respostaFios(m.fios, b)) acertouModulo(i); else errou(caixa);
+      } }, h("span", { class: "num" }, k + 1), h("span", { class: "cabo", style: `background:${CORES[cor]}` })));
+    });
+    caixa.append(lista);
+  }
+  if (m.tipo === "botao") {
+    caixa.append(h("div", { class: "nome" }, "Botão"));
+    const faixa = h("div", { class: "faixa" });
+    let inicio = 0, timer = null, corFaixa = null;
+    const btn = h("button", { class: "botao", style: `background:${CORES[m.cor]};color:${m.cor === "branco" || m.cor === "amarelo" ? "#111" : "#fff"}` }, m.texto);
+    btn.onpointerdown = (e) => {
+      if (m.ok) return; btn.setPointerCapture?.(e.pointerId); inicio = performance.now();
+      timer = setTimeout(() => { corFaixa = sortear(Object.keys(FAIXAS)); faixa.style.background = CORES[corFaixa]; bip(660, 0.08); }, 600);
+    };
+    const soltar = () => {
+      if (!inicio || m.ok) return;
+      clearTimeout(timer); const segurou = performance.now() - inicio >= 600; inicio = 0;
+      const certo = respostaBotao(m, b);
+      if (!segurou) { if (certo === "soltar") acertouModulo(i); else errou(caixa); }
+      else {
+        const alvo = FAIXAS[corFaixa], soma = somaSegundos(Math.ceil(estado.restante));
+        faixa.style.background = "#222"; corFaixa = null;
+        if (certo === "segurar" && soma === alvo) acertouModulo(i); else errou(caixa);
+      }
+    };
+    btn.onpointerup = soltar; btn.onpointercancel = () => { clearTimeout(timer); inicio = 0; faixa.style.background = "#222"; };
+    caixa.append(h("div", { class: "botao-area" }, btn, faixa));
+  }
+  if (m.tipo === "simbolos") {
+    caixa.append(h("div", { class: "nome" }, "Símbolos"));
+    const certo = respostaSimbolos(m);
+    caixa.append(h("div", { class: "simbolos" }, ...m.simbolos.map((s) => h("button", { class: "simbolo" + (m.feitos.includes(s) ? " feito" : ""), onclick: () => {
+      if (m.ok || m.feitos.includes(s)) return;
+      if (s === certo[m.feitos.length]) { m.feitos.push(s); bip(990, 0.06); if (m.feitos.length === 4) acertouModulo(i); else publicar(); }
+      else errou(caixa);
+    } }, s))));
+  }
+  if (m.tipo === "codigo") {
+    caixa.append(h("div", { class: "nome" }, "Código"));
+    m.digitado ||= "";
+    const dig = h("div", { class: "digitado" }, m.digitado || " ");
+    const tecla = (t, cls, fn) => h("button", { class: "tecla " + (cls || ""), onclick: fn }, t);
+    const add = (d) => () => { if (m.ok || m.digitado.length >= 4) return; m.digitado += d; dig.textContent = m.digitado; bip(700, 0.03); };
+    caixa.append(h("div", { class: "visor" }, m.palavra), dig, h("div", { class: "teclado" },
+      ..."1234567890".split("").map((d) => tecla(d, "", add(d))),
+      tecla("⌫", "apaga", () => { m.digitado = m.digitado.slice(0, -1); dig.textContent = m.digitado || " "; }),
+      tecla("OK", "ok", () => { if (m.ok) return; const c = m.digitado === respostaCodigo(m, b); m.digitado = ""; dig.textContent = " "; c ? acertouModulo(i) : errou(caixa); })));
+  }
+  return caixa;
+}
+
+function telaManual() {
+  const feitos = estado.b ? estado.b.modulos.filter((m) => m.ok).length : 0, total = estado.b ? estado.b.modulos.length : 0;
+  if (raiz.dataset.tela === "manual") {
+    raiz.querySelector(".status-manual .erros").replaceChildren(...[0, 1, 2].map((i) => h("span", { class: i < estado.erros ? "x" : "" }, "✖")));
+    raiz.querySelector(".status-manual .sub").textContent = `Módulos desarmados: ${feitos}/${total}`;
+    return;
+  }
+  raiz.dataset.tela = "manual";
+  raiz.replaceChildren(h("div", { class: "manual" },
+    h("div", { class: "status-manual" },
+      h("div", { class: "relogio" }, fmt(estado.restante)),
+      h("div", { class: "erros" }, ...[0, 1, 2].map((i) => h("span", { class: i < estado.erros ? "x" : "" }, "✖"))),
+      h("div", { class: "sub" }, `Módulos desarmados: ${feitos}/${total}`)),
+    manualConteudo()));
+}
+
+function manualConteudo() {
+  const frag = h("div");
+  frag.innerHTML = `
+  <div class="pagina"><h2>📖 Manual de Desarme da Salinha</h2>
+    <p>Você não vê a bomba. Pergunte a quem está desarmando o que aparece e encontre a regra certa.</p>
+    <p><b>Sempre pergunte primeiro:</b> o <b>número de série</b> (6 caracteres, o último é sempre um número) e <b>quantas pilhas</b> a bomba tem.</p>
+    <p class="dica">Em cada lista de regras, vale a PRIMEIRA que for verdadeira. Os módulos podem aparecer em qualquer ordem, e nem todos aparecem em toda bomba.</p></div>
+
+  <div class="pagina"><h2>✂️ Fios</h2>
+    <p>Corte <b>só um</b> fio. Os fios são contados de cima para baixo (1º é o de cima).</p>
+    <h3>3 fios</h3><ol><li>Se houver fio verde, corte o <b>último fio verde</b>.</li><li>Senão, se a bomba tiver 2 ou mais pilhas, corte o <b>1º</b>.</li><li>Senão, corte o <b>2º</b>.</li></ol>
+    <h3>4 fios</h3><ol><li>Se o número de série tiver a letra <b>S</b>, corte o <b>4º</b>.</li><li>Senão, se houver exatamente dois fios brancos, corte o <b>1º fio branco</b>.</li><li>Senão, se o 1º e o 4º fios tiverem a mesma cor, corte o <b>3º</b>.</li><li>Senão, corte o <b>2º</b>.</li></ol>
+    <h3>5 fios</h3><ol><li>Se não houver fio azul, corte o <b>5º</b>.</li><li>Senão, se o último dígito do número de série for <b>par</b> (0 conta como par), corte o <b>último fio azul</b>.</li><li>Senão, se houver mais fios vermelhos do que amarelos, corte o <b>1º fio vermelho</b>.</li><li>Senão, corte o <b>4º</b>.</li></ol>
+    <h3>6 fios</h3><ol><li>Se houver exatamente um fio preto, corte o fio <b>logo abaixo do preto</b> (se o preto for o último, corte o 1º).</li><li>Senão, se a bomba não tiver pilhas, corte o <b>6º</b>.</li><li>Senão, se os 3 primeiros fios forem todos de cores diferentes, corte o <b>3º</b>.</li><li>Senão, corte o <b>5º</b>.</li></ol></div>
+
+  <div class="pagina"><h2>🔴 Botão</h2>
+    <p>Descubra se é para <b>apertar e soltar na hora</b> ou para <b>segurar</b>:</p>
+    <ol><li>Se o texto for <b>NÃO</b>: segure.</li><li>Se o botão for <b>amarelo</b> e a bomba tiver 2 ou mais pilhas: aperte e solte.</li><li>Se o texto for <b>JÁ</b>: aperte e solte.</li><li>Se o botão for <b>branco</b>: segure.</li><li>Se o último dígito do número de série for <b>ímpar</b>: aperte e solte.</li><li>Senão: segure.</li></ol>
+    <h3>Segurando</h3><p>Ao segurar, uma faixa ao lado do botão acende. Solte quando os <b>dois dígitos dos segundos</b> do relógio somarem:</p>
+    <table><tr><th>Faixa</th><td>Azul</td><td>Amarela</td><td>Verde</td><td>Branca</td></tr><tr><th>Soma</th><td>6</td><td>9</td><td>3</td><td>10</td></tr></table>
+    <p class="dica">Ex.: relógio em 02:<b>15</b> → 1 + 5 = 6.</p></div>
+
+  <div class="pagina"><h2>✦ Símbolos</h2>
+    <p>Aparecem 4 símbolos. Os 4 estão juntos em <b>uma só coluna</b> abaixo. Aperte-os na ordem em que aparecem nessa coluna, de cima para baixo.</p>
+    <div class="colunas">${Object.entries(COLUNAS).map(([k, l]) => `<div class="coluna"><b>${k}</b>${l.map((s) => `<span>${s}</span>`).join("")}</div>`).join("")}</div>
+    <p class="dica">Dica: peça para descreverem o desenho ("uma lua", "um guarda-chuva", "um tridente", "um S esquisito")…</p></div>
+
+  <div class="pagina"><h2>🔢 Código</h2>
+    <p>O visor mostra uma palavra. Digite o código de 4 números e aperte OK.</p>
+    <table><tr><th>Palavra</th><th>Código</th><th>Palavra</th><th>Código</th></tr>
+    ${(() => { const e = Object.entries(CODIGOS); let r = ""; for (let i = 0; i < e.length; i += 2) r += `<tr><td>${e[i][0]}</td><td>${e[i][1]}</td><td>${e[i + 1][0]}</td><td>${e[i + 1][1]}</td></tr>`; return r; })()}
+    </table>
+    <p><b>Atenção:</b> se o número de série tiver alguma <b>vogal</b> (A, E, I, O, U), digite o código <b>de trás para frente</b>.</p></div>`;
+  return frag;
+}
+
+function telaFim() {
+  const ganhou = estado.fase === "desarmou";
+  raiz.replaceChildren(h("div", { class: "fim" },
+    h("div", { class: "grande" }, ganhou ? "🎉" : "💥"),
+    h("h1", {}, ganhou ? "Bomba desarmada!" : "BUM! A bomba explodiu"),
+    h("p", { class: "sub" }, `${estado.resultado} · ${DIFICULDADES[estado.dif].nome} · ${estado.nomeBomba} desarmando${estado.nomeManual ? ", " + estado.nomeManual + " no manual" : ""}`),
+    souBomba() ? h("div", { class: "linha", style: "justify-content:center;margin-top:16px" },
+      h("button", { class: "btn verm", onclick: comecar }, "💣 Jogar de novo"),
+      h("button", { class: "btn sec", onclick: voltarLobby }, "Trocar papéis")) : h("p", { class: "sub" }, `Esperando ${estado.nomeBomba || "quem desarma"} começar outra…`)));
+}
+
+desenhar();
+</script>
+</body>
+</html>
